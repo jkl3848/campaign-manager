@@ -1,4 +1,4 @@
-import type { DiceRoll } from '../types';
+import type { DiceRoll, RollAdvantage } from '../types';
 
 export const DIE_SIDES = [4, 6, 8, 10, 12, 20] as const;
 export type DieSides = (typeof DIE_SIDES)[number];
@@ -14,6 +14,11 @@ export interface RollResult {
 
 export function isDualityRoll(roll: Pick<DiceRoll, 'results'>): boolean {
   return !roll.results;
+}
+
+/** Advantage applies to duality rolls (±d6) and single-die rolls (roll twice, keep one). */
+export function supportsAdvantage(count: number, sides: number): boolean {
+  return (count === 2 && sides === 12) || count === 1;
 }
 
 export function formatDiceNotation(count: number, sides: number, modifier = 0): string {
@@ -70,14 +75,19 @@ export function createDiceRoll(params: {
   npcId?: string;
   count?: number;
   sides?: DieSides | number;
+  advantage?: RollAdvantage;
 }): DiceRoll {
   const modifier = params.modifier ?? 0;
   const count = params.count ?? 2;
   const sides = params.sides ?? 12;
   const isDuality = count === 2 && sides === 12;
+  const advantage = params.advantage && supportsAdvantage(count, sides) ? params.advantage : undefined;
 
   if (isDuality) {
     const result = rollDaggerheart(modifier, { applyHopeFear: !params.isDm });
+    // Daggerheart: advantage adds a d6 to the total, disadvantage subtracts one.
+    const advantageDie = advantage ? rollDie(6) : undefined;
+    const advantageDelta = advantageDie ? (advantage === 'advantage' ? advantageDie : -advantageDie) : 0;
     return {
       id: crypto.randomUUID(),
       campaignId: params.campaignId,
@@ -88,16 +98,28 @@ export function createDiceRoll(params: {
       white: result.white,
       black: result.black,
       modifier: result.modifier,
-      total: result.total,
+      total: result.total + advantageDelta,
       isCrit: result.isCrit,
       hopeGain: result.hopeGain,
       label: params.label,
       secret: params.secret ? true : undefined,
+      advantage,
+      advantageDie,
       timestamp: Date.now(),
     };
   }
 
   const result = rollStandard(count, sides, modifier);
+  let droppedResult: number | undefined;
+  if (advantage) {
+    // Roll the single die again and keep the better (or worse) face.
+    const first = result.results[0];
+    const second = rollDie(sides);
+    const keep = advantage === 'advantage' ? Math.max(first, second) : Math.min(first, second);
+    droppedResult = keep === first ? second : first;
+    result.results = [keep];
+    result.total = keep + modifier;
+  }
   return {
     id: crypto.randomUUID(),
     campaignId: params.campaignId,
@@ -116,6 +138,8 @@ export function createDiceRoll(params: {
     hopeGain: 'none',
     label: params.label,
     secret: params.secret ? true : undefined,
+    advantage,
+    droppedResult,
     timestamp: Date.now(),
   };
 }

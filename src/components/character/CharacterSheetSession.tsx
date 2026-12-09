@@ -23,6 +23,7 @@ import domains from '../../config/daggerheart/domains.json';
 import { CHARACTER_HOPE_MAX } from '../../lib/hopeFear';
 import { FormattedText } from '../ui/FormattedText';
 import { ExpandableImage } from '../ui/ImageLightbox';
+import { ExpandableText } from '../ui/ExpandableText';
 
 interface CharacterSheetSessionProps {
   char: Character;
@@ -49,6 +50,8 @@ interface CharacterSheetSessionProps {
   onDmLevelUp: () => void;
   onCancelLevelUp: () => void;
   onLevelUpComplete: (character: Character) => Promise<void>;
+  /** Opens the short/long rest dialog. */
+  onRest?: () => void;
   onAddDomainCard: (cardId: string) => void;
   onRemoveDomainCard?: (cardId: string) => void;
   catalogOptions: CatalogEntry[];
@@ -91,6 +94,7 @@ export function CharacterSheetSession({
   onDmLevelUp,
   onCancelLevelUp,
   onLevelUpComplete,
+  onRest,
   onAddDomainCard,
   onRemoveDomainCard,
   catalogOptions,
@@ -177,14 +181,23 @@ export function CharacterSheetSession({
             {transformation && <Chip label={transformation.name} accent />}
           </div>
           {!canEdit && char.description && (
-            <p className="mt-1 line-clamp-3 text-[11px] italic leading-relaxed text-ink-muted">{char.description}</p>
+            <ExpandableText lines={3} className="mt-1 text-[11px] italic leading-relaxed text-ink-muted">
+              {char.description}
+            </ExpandableText>
           )}
         </div>
-        {isDm && canInitiateLevelUp(char) && (
-          <Button size="sm" onClick={onDmLevelUp} disabled={saving}>
-            Lv↑
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-col gap-1">
+          {isDm && canInitiateLevelUp(char) && (
+            <Button size="sm" onClick={onDmLevelUp} disabled={saving}>
+              Lv↑
+            </Button>
+          )}
+          {onRest && (
+            <Button size="sm" variant="secondary" onClick={onRest} disabled={saving}>
+              Rest
+            </Button>
+          )}
+        </div>
       </div>
 
       {(sessionConditions.length > 0 || (isDm && onToggleSessionCondition)) && (
@@ -627,7 +640,11 @@ function AbilityList({ abilities, compact }: { abilities: Ability[]; compact?: b
         <div key={a.id ?? i} className="border-b border-ink/10 px-1 py-1.5">
           <p className="text-[11px] font-medium text-ink">{a.name}</p>
           {!compact && <p className="text-[11px] text-ink-muted">{a.description}</p>}
-          {compact && <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-ink-faint">{a.description}</p>}
+          {compact && (
+            <ExpandableText className="mt-0.5 text-[10px] leading-relaxed text-ink-faint">
+              {a.description}
+            </ExpandableText>
+          )}
         </div>
       ))}
     </div>

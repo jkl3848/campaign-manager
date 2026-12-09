@@ -76,7 +76,8 @@ function asTier(value: unknown): Tier {
   const n = asNumber(value, 1);
   if (n <= 1) return 1;
   if (n === 2) return 2;
-  return 3;
+  if (n === 3) return 3;
+  return 4;
 }
 
 function asEnemyType(value: unknown): EnemyType {

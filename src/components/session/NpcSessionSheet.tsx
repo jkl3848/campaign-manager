@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Npc, SessionCondition } from '../../types';
 import { ExpandableImage } from '../ui/ImageLightbox';
 import { SessionConditionTags } from './SessionConditionTags';
+import { ExpandableText } from '../ui/ExpandableText';
 
 interface NpcSessionSheetProps {
   npc: Npc;
@@ -125,9 +126,12 @@ export function NpcSessionSheet({
             {local.abilities.map((a, i) => (
               <div key={a.id ?? i} className="rounded-md bg-slate-900/60 px-2 py-1.5">
                 <p className="text-[11px] font-medium text-slate-200">{a.name}</p>
-                <p className="mt-0.5 text-[10px] leading-relaxed text-slate-400 line-clamp-2">
+                <ExpandableText
+                  className="mt-0.5 text-[10px] leading-relaxed text-slate-400"
+                  toggleClassName="text-[10px] text-amber-300 hover:underline"
+                >
                   {a.description}
-                </p>
+                </ExpandableText>
               </div>
             ))}
           </div>

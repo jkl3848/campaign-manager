@@ -510,6 +510,23 @@ export function LiveSessionPage() {
 
   const adjustCombatant = (id: string, field: 'hp' | 'stress', delta: number) => {
     if (!session?.active) return;
+    // Player characters are tracked on their own sheet, not on a combat copy, so
+    // level-ups and sheet edits stay in sync with the DM panel.
+    const target = session.combatants.find((c) => c.id === id);
+    if (target?.type === 'character') {
+      const character = characters.find((c) => c.id === target.refId);
+      if (!character || !campaignId) return;
+      const resource = character[field];
+      void saveCharacter(campaignId, {
+        ...character,
+        [field]: {
+          ...resource,
+          current: Math.max(0, Math.min(resource.max, resource.current + delta)),
+        },
+        updatedAt: Date.now(),
+      });
+      return;
+    }
     const combatants = session.combatants.map((c) => {
       if (c.id !== id) return c;
       const resource = c[field];
@@ -611,6 +628,11 @@ export function LiveSessionPage() {
       {/* DM left panel */}
       {isDm && sessionLive && (
         <DmSessionPanel
+          characters={characters}
+          partyCount={joinedIds.size}
+          onGainFear={(amount) => {
+            void setFear(fearValue + amount);
+          }}
           enemies={enemies}
           npcs={npcs}
           encounters={encounters}

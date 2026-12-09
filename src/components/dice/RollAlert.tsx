@@ -31,6 +31,15 @@ export function RollAlert({ roll, onDismiss }: RollAlertProps) {
           {roll.secret && (
             <p className="text-[10px] uppercase tracking-wider text-purple-400/80">Secret roll</p>
           )}
+          {roll.advantage && (
+            <p
+              className={`text-[10px] uppercase tracking-wider ${
+                roll.advantage === 'advantage' ? 'text-emerald-400' : 'text-red-400'
+              }`}
+            >
+              {roll.advantage === 'advantage' ? 'Advantage' : 'Disadvantage'}
+            </p>
+          )}
           {!duality && roll.count && roll.sides && (
             <p className="text-[10px] uppercase tracking-wider text-slate-400">
               {formatDiceNotation(roll.count, roll.sides)}
@@ -43,10 +52,12 @@ export function RollAlert({ roll, onDismiss }: RollAlertProps) {
             <D12Die value={roll.white} color="white" size="sm" />
             <div className="text-center">
               <p className="text-3xl font-bold text-amber-400">{roll.total}</p>
-              {roll.modifier !== 0 && (
+              {(roll.modifier !== 0 || roll.advantageDie != null) && (
                 <p className="text-xs text-slate-400">
-                  {roll.white} + {roll.black} {roll.modifier > 0 ? '+' : ''}
-                  {roll.modifier}
+                  {roll.white} + {roll.black}
+                  {roll.advantageDie != null &&
+                    ` ${roll.advantage === 'advantage' ? '+' : '−'} ${roll.advantageDie} (d6)`}
+                  {roll.modifier !== 0 && ` ${roll.modifier > 0 ? '+' : '−'} ${Math.abs(roll.modifier)}`}
                 </p>
               )}
             </div>
@@ -58,6 +69,9 @@ export function RollAlert({ roll, onDismiss }: RollAlertProps) {
             {roll.results && (
               <p className="mt-1 text-xs text-slate-400">
                 {roll.results.join(' + ')}
+                {roll.droppedResult != null && (
+                  <span className="ml-1 text-slate-500 line-through">{roll.droppedResult}</span>
+                )}
                 {roll.modifier !== 0 && (
                   <>
                     {' '}

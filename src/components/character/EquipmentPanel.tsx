@@ -10,6 +10,7 @@ import { formatWeaponDamage } from '../../lib/weaponDamage';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { ExpandableText } from '../ui/ExpandableText';
 
 interface EquipmentPanelProps {
   char: Character;
@@ -191,11 +192,9 @@ export function EquipmentPanel({
                     )}
                   </p>
                   {item.description && (
-                    <p
-                      className={`text-[11px] text-ink-muted ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}
-                    >
+                    <ExpandableText lines={compact ? 1 : 2} className="text-[11px] text-ink-muted">
                       {item.description}
-                    </p>
+                    </ExpandableText>
                   )}
                 </div>
                 {canEdit && onRemoveInventoryItem && (
@@ -300,7 +299,7 @@ function EquipSlot({
           </p>
           <p className={`font-serif ${compact ? 'text-xs' : 'text-sm'} text-ink`}>{summary}</p>
           {detail && (
-            <p className="mt-0.5 text-[11px] text-ink-muted line-clamp-2">{detail}</p>
+            <ExpandableText className="mt-0.5 text-[11px] text-ink-muted">{detail}</ExpandableText>
           )}
         </div>
         {canEdit && onUnequip && (

@@ -181,6 +181,7 @@ export function EnemyBuilder({ campaignId, onSave, onUploadImage, existing }: En
             <option value={1}>1</option>
             <option value={2}>2</option>
             <option value={3}>3</option>
+            <option value={4}>4</option>
           </Select>
           <Select
             label="Type"

@@ -1,10 +1,13 @@
-import type { Enemy, Npc, Encounter, Session } from '../../types';
+import { useState } from 'react';
+import type { Character, Combatant, Enemy, Npc, Encounter, Session } from '../../types';
+import { rollRestFear, type RestKind } from '../../lib/rest';
 import { isAdvancedNpc } from '../../lib/advancedNpc';
 import { labelForType } from '../../lib/enemies';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/Select';
 
 interface DmSessionPanelProps {
+  characters: Character[];
   enemies: Enemy[];
   npcs: Npc[];
   encounters: Encounter[];
@@ -14,9 +17,13 @@ interface DmSessionPanelProps {
   onNextRound: () => void;
   onAdjustCombatant: (id: string, field: 'hp' | 'stress', delta: number) => void;
   onSelectEnemy: (enemyId: string, combatantId?: string) => void;
+  /** Number of PCs in the session, for long-rest Fear. */
+  partyCount: number;
+  onGainFear: (amount: number) => void;
 }
 
 export function DmSessionPanel({
+  characters,
   enemies,
   npcs,
   encounters,
@@ -26,7 +33,24 @@ export function DmSessionPanel({
   onNextRound,
   onAdjustCombatant,
   onSelectEnemy,
+  partyCount,
+  onGainFear,
 }: DmSessionPanelProps) {
+  const [restFearNote, setRestFearNote] = useState('');
+
+  const handleRestFear = (kind: RestKind) => {
+    const { amount, detail } = rollRestFear(kind, partyCount);
+    onGainFear(amount);
+    setRestFearNote(`${kind === 'short' ? 'Short' : 'Long'} rest: +${amount} Fear (${detail})`);
+  };
+
+  /** Character combatants read live HP/Stress from their sheet; others use the combat copy. */
+  const resourcesFor = (c: Combatant) => {
+    if (c.type !== 'character') return { hp: c.hp, stress: c.stress };
+    const character = characters.find((ch) => ch.id === c.refId);
+    return character ? { hp: character.hp, stress: character.stress } : { hp: c.hp, stress: c.stress };
+  };
+
   return (
     <aside className="absolute left-0 top-0 bottom-0 z-20 flex w-72 flex-col border-r border-slate-700/60 bg-slate-950/90 backdrop-blur-md">
       <div className="border-b border-slate-700/60 px-4 py-3">
@@ -44,7 +68,9 @@ export function DmSessionPanel({
           {session.combatActive ? (
             <div className="space-y-2">
               <p className="text-sm font-medium text-amber-200">Round {session.round}</p>
-              {session.combatants.map((c) => (
+              {session.combatants.map((c) => {
+                const { hp, stress } = resourcesFor(c);
+                return (
                 <div key={c.id} className="rounded-lg bg-slate-900/70 px-3 py-2 text-xs">
                   {c.type === 'enemy' ? (
                     <button
@@ -60,19 +86,20 @@ export function DmSessionPanel({
                   <div className="mt-1 flex items-center gap-2 text-slate-400">
                     <ResourceControl
                       label="HP"
-                      current={c.hp.current}
-                      max={c.hp.max}
+                      current={hp.current}
+                      max={hp.max}
                       onAdjust={(d) => onAdjustCombatant(c.id, 'hp', d)}
                     />
                     <ResourceControl
                       label="Str"
-                      current={c.stress.current}
-                      max={c.stress.max}
+                      current={stress.current}
+                      max={stress.max}
                       onAdjust={(d) => onAdjustCombatant(c.id, 'stress', d)}
                     />
                   </div>
                 </div>
-              ))}
+                );
+              })}
               <div className="flex gap-2 pt-1">
                 <Button variant="secondary" size="sm" className="flex-1" onClick={onNextRound}>
                   Next Round
@@ -103,6 +130,24 @@ export function DmSessionPanel({
               </Button>
             </div>
           )}
+        </section>
+
+        {/* Rests */}
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Party Rest
+          </h3>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRestFear('short')}>
+              Short (+1d4 Fear)
+            </Button>
+            <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRestFear('long')}>
+              Long (+1d4+{partyCount})
+            </Button>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-400">
+            {restFearNote || 'Players pick their downtime moves from the Rest button on their sheet.'}
+          </p>
         </section>
 
         {/* Enemies */}
