@@ -1,6 +1,13 @@
 export type TraitId = 'agility' | 'strength' | 'finesse' | 'instinct' | 'presence' | 'knowledge';
 
-export type Tier = 1 | 2 | 3;
+/** Game tier: 1 = level 1, 2 = levels 2–4, 3 = levels 5–7, 4 = levels 8–10. Also used for adversaries and equipment. */
+export type Tier = 1 | 2 | 3 | 4;
+
+/**
+ * Index of a level-up advancement block (1 = game Tier 2, 2 = Tier 3, 3 = Tier 4).
+ * Kept as 1–3 because saved characters key their marked slots this way ("1:hp-slot").
+ */
+export type AdvancementTier = 1 | 2 | 3;
 
 export type SubclassStage = 'foundation' | 'specialization' | 'mastery';
 
@@ -41,7 +48,7 @@ export interface LevelUpChoiceData {
 
 export interface LevelUpChoice {
   advancementId: string;
-  tier: Tier;
+  tier: AdvancementTier;
   data?: LevelUpChoiceData;
 }
 
@@ -398,8 +405,16 @@ export interface DiceRoll {
   hopeGain: 'player' | 'dm' | 'none';
   label?: string;
   secret?: boolean;
+  /** Advantage or disadvantage applied to this roll. */
+  advantage?: RollAdvantage;
+  /** Duality rolls: the d6 added (advantage) or subtracted (disadvantage). */
+  advantageDie?: number;
+  /** Single-die rolls: the face that was rolled and dropped. */
+  droppedResult?: number;
   timestamp: number;
 }
+
+export type RollAdvantage = 'advantage' | 'disadvantage';
 
 export interface Campaign {
   id: string;

@@ -744,34 +744,44 @@ function DomainCardOption({
   onClick: () => void;
 }) {
   const domain = domains.find((d) => d.id === card.domain);
+  const [expanded, setExpanded] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
       className={`overflow-hidden border text-left transition-colors ${
         selected ? 'border-oxblood bg-oxblood/8' : 'border-ink/20 hover:border-ink/40'
       }`}
     >
-      <div className="flex h-28 items-center justify-center bg-black/[0.03]">
-        <Artwork
-          folder="domain-cards"
-          id={card.domain}
-          alt={domain?.name ?? card.domain}
-          className="h-24 w-24 object-contain"
-        />
-      </div>
-      <div className="p-3">
-        <div className="flex items-center justify-between">
-          <span className="font-display text-xs uppercase tracking-wider text-ink-faint">{domain?.name}</span>
-          <span className="font-display text-xs text-oxblood">Lv.{card.level}</span>
+      <button type="button" onClick={onClick} className="block w-full text-left" aria-pressed={selected}>
+        <div className="flex h-28 items-center justify-center bg-black/[0.03]">
+          <Artwork
+            folder="domain-cards"
+            id={card.domain}
+            alt={domain?.name ?? card.domain}
+            className="h-24 w-24 object-contain"
+          />
         </div>
-        <p className="mt-1 font-display font-semibold text-ink">{card.name}</p>
+        <div className="px-3 pt-3">
+          <div className="flex items-center justify-between">
+            <span className="font-display text-xs uppercase tracking-wider text-ink-faint">{domain?.name}</span>
+            <span className="font-display text-xs text-oxblood">Lv.{card.level}</span>
+          </div>
+          <p className="mt-1 font-display font-semibold text-ink">{card.name}</p>
+        </div>
+      </button>
+      <div className="px-3 pb-3">
         <FormattedText
           source={card.description}
-          className="mt-1 line-clamp-2 font-serif text-xs text-ink-muted"
+          className={`mt-1 font-serif text-xs text-ink-muted ${expanded ? '' : 'max-h-[3.4em] overflow-hidden'}`}
         />
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="mt-1 font-sans text-[11px] text-oxblood hover:underline"
+        >
+          {expanded ? 'Show less' : 'Read card'}
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 

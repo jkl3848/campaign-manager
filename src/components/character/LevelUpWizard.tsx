@@ -4,6 +4,8 @@ import classes from '../../config/daggerheart/classes.json';
 import traits from '../../config/daggerheart/traits.json';
 import domains from '../../config/daggerheart/domains.json';
 import {
+  advancementTierLabel,
+  applyDomainCard,
   completeLevelUp,
   getAdvancementDef,
   getAvailableAdvancements,
@@ -24,6 +26,7 @@ import {
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
+import { DomainCardPicker } from './DomainCardPicker';
 
 interface LevelUpWizardProps {
   character: Character;
@@ -31,14 +34,20 @@ interface LevelUpWizardProps {
   onCancel: () => void;
 }
 
-type WizardPhase = 'intro' | 'experience' | 'pick' | 'configure' | 'review';
+type WizardPhase = 'intro' | 'experience' | 'card' | 'pick' | 'configure' | 'review';
 
 export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizardProps) {
   const targetLevel = character.pendingLevelUp!.targetLevel;
   const isMilestone = isMilestoneLevel(targetLevel);
   const milestoneSummary = getMilestoneSummary(targetLevel);
 
-  const [phase, setPhase] = useState<WizardPhase>(isMilestone ? 'intro' : 'pick');
+  const levelCardOptions = getDomainCardOptions(character, targetLevel);
+  const needsLevelCard = levelCardOptions.length > 0;
+  const [levelCardId, setLevelCardId] = useState('');
+
+  const [phase, setPhase] = useState<WizardPhase>(
+    isMilestone ? 'intro' : needsLevelCard ? 'card' : 'pick',
+  );
   const [newExperienceName, setNewExperienceName] = useState('');
   const [choices, setChoices] = useState<LevelUpChoice[]>([]);
   const [picksRemaining, setPicksRemaining] = useState(2);
@@ -56,17 +65,16 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
   });
   const [subclassUpgradeSource, setSubclassUpgradeSource] = useState<'primary' | 'multiclass'>('primary');
 
-  const previewChar = previewLevelUpChoices(character, choices);
+  const baseChar = levelCardId ? applyDomainCard(character, levelCardId) : character;
+  const previewChar = previewLevelUpChoices(baseChar, choices);
+  const levelCard = levelCardOptions.find((c) => c.id === levelCardId);
   const available = getAvailableAdvancements(previewChar, targetLevel);
   const subclassUpgradeTargets = getSubclassUpgradeTargets(previewChar, targetLevel);
   const domainOptions = getDomainCardOptions(previewChar, targetLevel);
   const unmarkedTraits = getUnmarkedTraits(previewChar);
   const experiences = previewChar.experienceEntries.filter((e) => e.name.trim());
 
-  const picksUsed = choices.reduce((sum, c) => {
-    const def = available.find((a) => a.def.id === c.advancementId)?.def;
-    return sum + (def?.pickCost ?? 1);
-  }, 0);
+  const picksUsed = pickCostOf(choices);
 
   const startPick = () => {
     setError('');
@@ -169,7 +177,12 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
     setError('');
     setSaving(true);
     try {
-      const updated = completeLevelUp(character, choices, isMilestone ? newExperienceName : undefined);
+      const updated = completeLevelUp(
+        character,
+        choices,
+        isMilestone ? newExperienceName : undefined,
+        levelCardId || undefined,
+      );
       await onComplete(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to complete level up.');
@@ -190,6 +203,7 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
           </h2>
           <p className="mt-1 text-sm text-slate-400">
             Tier {getTierForLevel(targetLevel)} · {picksUsed}/2 advancement picks used
+            {needsLevelCard && ` · ${levelCardId ? 1 : 0}/1 domain card`}
           </p>
         </div>
 
@@ -235,8 +249,39 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
                 <Button variant="ghost" onClick={() => setPhase('intro')}>Back</Button>
                 <Button
                   disabled={!newExperienceName.trim()}
-                  onClick={() => startPick()}
+                  onClick={() => (needsLevelCard ? setPhase('card') : startPick())}
                 >
+                  {needsLevelCard ? 'Choose Domain Card' : 'Choose Advancements'}
+                </Button>
+              </div>
+            </>
+          )}
+
+          {phase === 'card' && (
+            <>
+              <p className="text-sm text-slate-400">
+                Every level up grants a new domain card at level {targetLevel} or lower from a
+                domain you have access to. This is in addition to your two advancement picks.
+              </p>
+              <DomainCardPicker
+                tone="dark"
+                cards={levelCardOptions}
+                selectedIds={levelCardId ? [levelCardId] : []}
+                onToggle={(id) => {
+                  setLevelCardId(levelCardId === id ? '' : id);
+                  // Drop any advancement card choice that now duplicates this one.
+                  const kept = choices.filter((c) => c.data?.domainCardId !== id);
+                  setChoices(kept);
+                  setPicksRemaining(2 - pickCostOf(kept));
+                }}
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                {isMilestone ? (
+                  <Button variant="ghost" onClick={() => setPhase('experience')}>Back</Button>
+                ) : (
+                  <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+                )}
+                <Button disabled={!levelCardId} onClick={() => startPick()}>
                   Choose Advancements
                 </Button>
               </div>
@@ -275,7 +320,11 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+                {needsLevelCard ? (
+                  <Button variant="ghost" onClick={() => setPhase('card')}>Back</Button>
+                ) : (
+                  <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+                )}
                 {picksRemaining === 0 && (
                   <Button onClick={() => setPhase('review')}>Review</Button>
                 )}
@@ -351,18 +400,12 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
               )}
 
               {pendingAdvancement.def.id === 'domain-card' && (
-                <Select
-                  label="Domain card"
-                  value={domainCardId}
-                  onChange={(e) => setDomainCardId(e.target.value)}
-                >
-                  <option value="">Select a card...</option>
-                  {domainOptions.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} (Lv {c.level}, {domains.find((d) => d.id === c.domain)?.name ?? c.domain})
-                    </option>
-                  ))}
-                </Select>
+                <DomainCardPicker
+                  tone="dark"
+                  cards={domainOptions}
+                  selectedIds={domainCardId ? [domainCardId] : []}
+                  onToggle={(id) => setDomainCardId(domainCardId === id ? '' : id)}
+                />
               )}
 
               {pendingAdvancement.def.id === 'subclass-upgrade' && (
@@ -443,6 +486,15 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
 
           {phase === 'review' && (
             <>
+              {levelCard && (
+                <div className="rounded-lg bg-amber-950/30 p-3">
+                  <p className="text-xs text-slate-400">New domain card</p>
+                  <p className="text-amber-200">
+                    {levelCard.name} (Lv {levelCard.level},{' '}
+                    {domains.find((d) => d.id === levelCard.domain)?.name ?? levelCard.domain})
+                  </p>
+                </div>
+              )}
               {isMilestone && newExperienceName && (
                 <div className="rounded-lg bg-amber-950/30 p-3">
                   <p className="text-xs text-slate-400">New Experience</p>
@@ -457,12 +509,23 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
                     {(targetLevel === 5 || targetLevel === 8) && <li>Clear marked traits</li>}
                   </ul>
                 ) : (
-                  <p className="text-sm text-slate-400">Level {targetLevel} — advancement choices only.</p>
+                  <p className="text-sm text-slate-400">
+                    Level {targetLevel} — {needsLevelCard ? 'new domain card and ' : ''}advancement choices.
+                  </p>
                 )}
               </div>
               <SelectedChoicesList choices={choices} />
               <div className="flex justify-end gap-2 pt-2">
-                <Button variant="ghost" onClick={startPick}>Edit Choices</Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setChoices([]);
+                    setPicksRemaining(2);
+                    startPick();
+                  }}
+                >
+                  Redo Choices
+                </Button>
                 <Button onClick={handleFinish} disabled={saving}>
                   {saving ? 'Saving...' : `Complete Level Up`}
                 </Button>
@@ -473,6 +536,10 @@ export function LevelUpWizard({ character, onComplete, onCancel }: LevelUpWizard
       </div>
     </div>
   );
+}
+
+function pickCostOf(choices: LevelUpChoice[]): number {
+  return choices.reduce((sum, c) => sum + (getAdvancementDef(c.advancementId)?.pickCost ?? 1), 0);
 }
 
 function upgradeOptionLabel(track: SubclassTrack): string {
@@ -516,7 +583,7 @@ function AdvancementOptionCard({
     >
       <div className="flex items-start justify-between gap-2">
         <p className="font-medium text-slate-100">{def.name}</p>
-        <span className="shrink-0 text-xs text-slate-400">Tier {tier}</span>
+        <span className="shrink-0 text-xs text-slate-400">{advancementTierLabel(tier)}</span>
       </div>
       <p className="mt-1 text-sm text-slate-400">{description ?? def.description}</p>
       {isDouble && (
@@ -533,7 +600,7 @@ function SelectedChoicesList({ choices }: { choices: LevelUpChoice[] }) {
         const def = getAdvancementDef(c.advancementId);
         return (
           <li key={i} className="rounded bg-slate-800/60 px-3 py-2 text-sm text-slate-300">
-            {def?.name ?? c.advancementId} (Tier {c.tier})
+            {def?.name ?? c.advancementId} ({advancementTierLabel(c.tier)})
           </li>
         );
       })}

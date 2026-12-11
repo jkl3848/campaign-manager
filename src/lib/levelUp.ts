@@ -2,6 +2,7 @@ import advancementsConfig from "../config/daggerheart/advancements.json";
 import classes from "../config/daggerheart/classes.json";
 import domainCardsCatalog from "../config/daggerheart/domain-cards.json";
 import type {
+  AdvancementTier,
   Character,
   DomainCard,
   ExperienceEntry,
@@ -36,17 +37,31 @@ const TIER_ADVANCEMENTS = advancementsConfig.tierAdvancements as Record<
   string[]
 >;
 
+/** Game tier for a level: Tier 1 = level 1, Tier 2 = 2–4, Tier 3 = 5–7, Tier 4 = 8–10. */
 export function getTierForLevel(level: number): Tier {
+  if (level <= 1) return 1;
+  if (level <= 4) return 2;
+  if (level <= 7) return 3;
+  return 4;
+}
+
+/** Advancement block a level draws from (1 = Tier 2 options, 2 = Tier 3, 3 = Tier 4). */
+export function getAdvancementTierForLevel(level: number): AdvancementTier {
   if (level <= 4) return 1;
   if (level <= 7) return 2;
   return 3;
+}
+
+/** Game tier shown to players for an advancement block. */
+export function advancementTierLabel(tier: AdvancementTier): string {
+  return `Tier ${tier + 1}`;
 }
 
 export function isMilestoneLevel(level: number): boolean {
   return MILESTONE_LEVELS.includes(level);
 }
 
-export function slotKey(tier: Tier, advancementId: string): string {
+export function slotKey(tier: AdvancementTier, advancementId: string): string {
   return `${tier}:${advancementId}`;
 }
 
@@ -58,7 +73,7 @@ export function getAdvancementDef(
 
 export function getMarkedSlots(
   char: Character,
-  tier: Tier,
+  tier: AdvancementTier,
   advancementId: string,
 ): number {
   return char.advancementSlots[slotKey(tier, advancementId)] ?? 0;
@@ -66,7 +81,7 @@ export function getMarkedSlots(
 
 export function hasAvailableSlot(
   char: Character,
-  tier: Tier,
+  tier: AdvancementTier,
   advancementId: string,
 ): boolean {
   const def = getAdvancementDef(advancementId);
@@ -76,7 +91,7 @@ export function hasAvailableSlot(
 
 export function isAdvancementDisabled(
   char: Character,
-  tier: Tier,
+  tier: AdvancementTier,
   advancementId: string,
 ): boolean {
   return char.disabledAdvancements.includes(slotKey(tier, advancementId));
@@ -84,17 +99,21 @@ export function isAdvancementDisabled(
 
 export interface AvailableAdvancement {
   def: AdvancementDefinition;
-  tier: Tier;
+  tier: AdvancementTier;
 }
 
 export function getAvailableAdvancements(
   char: Character,
   newLevel: number,
 ): AvailableAdvancement[] {
-  const currentTier = getTierForLevel(newLevel);
+  const currentTier = getAdvancementTierForLevel(newLevel);
   const available: AvailableAdvancement[] = [];
 
-  for (let tier = 1 as Tier; tier <= currentTier; tier = (tier + 1) as Tier) {
+  for (
+    let tier = 1 as AdvancementTier;
+    tier <= currentTier;
+    tier = (tier + 1) as AdvancementTier
+  ) {
     const ids = TIER_ADVANCEMENTS[String(tier)] ?? [];
     for (const id of ids) {
       const def = getAdvancementDef(id);
@@ -141,33 +160,32 @@ export function incrementWeaponDamage(
   return { ...damage, count: damage.count + 1 };
 }
 
+export type DomainCardCatalogEntry = (typeof domainCardsCatalog)[number];
+
+/**
+ * Domain cards a character can take at a level: their class domains up to their
+ * level, plus their multiclass domain up to half their level. Owned cards excluded.
+ */
 export function getDomainCardOptions(
   char: Character,
   newLevel: number,
-): typeof domainCardsCatalog {
+): DomainCardCatalogEntry[] {
   const owned = new Set(char.domainCards.map((c) => c.id));
-
-  if (char.multiclass) {
-    const maxLevel = Math.floor(newLevel / 2);
-    return domainCardsCatalog.filter(
-      (c) =>
-        c.domain === char.multiclass!.domainId &&
-        c.level <= maxLevel &&
-        !owned.has(c.id),
-    );
-  }
-
   const cls = classes.find((c) => c.id === char.classId);
-  if (!cls) return [];
-  return domainCardsCatalog.filter(
-    (c) =>
-      cls.domains.includes(c.domain) && c.level <= newLevel && !owned.has(c.id),
-  );
+  const classDomains = cls?.domains ?? [];
+  const multiclassDomain = char.multiclass?.domainId;
+  const multiclassMax = Math.floor(newLevel / 2);
+
+  return domainCardsCatalog.filter((c) => {
+    if (owned.has(c.id)) return false;
+    if (classDomains.includes(c.domain) && c.level <= newLevel) return true;
+    return c.domain === multiclassDomain && c.level <= multiclassMax;
+  });
 }
 
 function markAdvancementSlot(
   slots: Record<string, number>,
-  tier: Tier,
+  tier: AdvancementTier,
   advancementId: string,
 ): Record<string, number> {
   const key = slotKey(tier, advancementId);
@@ -176,7 +194,7 @@ function markAdvancementSlot(
 
 function disableAdvancement(
   disabled: string[],
-  tier: Tier,
+  tier: AdvancementTier,
   advancementId: string,
 ): string[] {
   const key = slotKey(tier, advancementId);
@@ -185,7 +203,7 @@ function disableAdvancement(
 
 function applySubclassUpgrade(
   char: Character,
-  tier: Tier,
+  tier: AdvancementTier,
   source: "primary" | "multiclass" = "primary",
 ): Character {
   const track = getSubclassTracks(char).find((t) => t.source === source);
@@ -227,7 +245,7 @@ function applySubclassUpgrade(
 
 function applyMulticlass(
   char: Character,
-  tier: Tier,
+  tier: AdvancementTier,
   info: MulticlassInfo,
 ): Character {
   const mcClass = classes.find((c) => c.id === info.classId);
@@ -237,7 +255,7 @@ function applyMulticlass(
   let disabled = [...char.disabledAdvancements];
   disabled = disableAdvancement(disabled, tier, "multiclass");
   for (let t = 1; t <= 3; t++) {
-    disabled = disableAdvancement(disabled, t as Tier, "multiclass");
+    disabled = disableAdvancement(disabled, t as AdvancementTier, "multiclass");
   }
 
   const newAbilities = [
@@ -267,7 +285,7 @@ function applyMulticlass(
   };
 }
 
-function applyDomainCard(char: Character, cardId: string): Character {
+export function applyDomainCard(char: Character, cardId: string): Character {
   const catalog = domainCardsCatalog.find((c) => c.id === cardId);
   if (!catalog || char.domainCards.some((c) => c.id === cardId)) return char;
   const card: DomainCard = {
@@ -384,9 +402,6 @@ function applyChoice(char: Character, choice: LevelUpChoice): Character {
       }
       return updated;
     }
-    case "thresholds":
-      updated = { ...updated, thresholdBonus: updated.thresholdBonus + 1 };
-      break;
   }
 
   if (
@@ -456,7 +471,7 @@ export function validateLevelUpChoices(
     return "You must spend exactly 2 advancement picks.";
   }
 
-  const tier = getTierForLevel(newLevel);
+  const tier = getAdvancementTierForLevel(newLevel);
   let simulated = { ...char };
 
   for (const choice of choices) {
@@ -526,10 +541,29 @@ function updatedExperienceCount(char: Character): number {
   return char.experienceEntries.filter((e) => e.name.trim()).length;
 }
 
+/**
+ * Every level up grants one domain card at or below the new level (SRD step 4),
+ * separate from the two advancement picks.
+ */
+export function applyLevelDomainCard(
+  char: Character,
+  newLevel: number,
+  cardId: string | undefined,
+): Character {
+  const options = getDomainCardOptions(char, newLevel);
+  if (options.length === 0) return char;
+  if (!cardId) throw new Error("Choose your new domain card for this level.");
+  if (!options.some((c) => c.id === cardId)) {
+    throw new Error("That domain card is not available at this level.");
+  }
+  return applyDomainCard(char, cardId);
+}
+
 export function completeLevelUp(
   char: Character,
   choices: LevelUpChoice[],
   newExperienceName?: string,
+  levelDomainCardId?: string,
 ): Character {
   const newLevel = char.pendingLevelUp?.targetLevel ?? char.level + 1;
 
@@ -537,10 +571,12 @@ export function completeLevelUp(
     throw new Error("Name your new Experience before completing level up.");
   }
 
-  const error = validateLevelUpChoices(char, newLevel, choices);
+  const withLevelCard = applyLevelDomainCard(char, newLevel, levelDomainCardId);
+
+  const error = validateLevelUpChoices(withLevelCard, newLevel, choices);
   if (error) throw new Error(error);
 
-  let updated = { ...char, level: newLevel };
+  let updated = { ...withLevelCard, level: newLevel };
 
   updated = applyMilestoneBenefits(updated, newLevel, newExperienceName);
 
@@ -577,6 +613,7 @@ export function getMilestoneSummary(level: number): string[] {
     lines.push("Clear any marked traits");
   }
   lines.push("Choose two advancements from your tier or below");
+  lines.push("Take a new domain card at your level or lower");
   return lines;
 }
 

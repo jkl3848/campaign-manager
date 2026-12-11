@@ -1,7 +1,15 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import type { Character, DomainCard, Ability, TraitId, EquipmentKind, SessionCondition } from '../../types';
 import { LevelUpWizard } from './LevelUpWizard';
-import { canInitiateLevelUp, cancelLevelUp, initiateLevelUp, getTierForLevel } from '../../lib/levelUp';
+import { DomainCardPicker } from './DomainCardPicker';
+import { RestDialog } from './RestDialog';
+import {
+  canInitiateLevelUp,
+  cancelLevelUp,
+  getDomainCardOptions,
+  getTierForLevel,
+  initiateLevelUp,
+} from '../../lib/levelUp';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Textarea } from '../ui/Textarea';
@@ -81,6 +89,7 @@ export function CharacterSheet({
   const [char, setChar] = useState(() => normalizeCharacter(character));
   const [saving, setSaving] = useState(false);
   const [showLevelUpWizard, setShowLevelUpWizard] = useState(false);
+  const [showRest, setShowRest] = useState(false);
   const textTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const charRef = useRef(char);
   const effectiveLayout = compact ? 'session' : layout;
@@ -228,7 +237,25 @@ export function CharacterSheet({
     await persist(updated);
   };
 
+  /** Rests change live resources (HP, Stress, Armor, Hope), so save immediately. */
+  const handleRest = async (rested: Character) => {
+    charRef.current = rested;
+    setChar(rested);
+    await persist(rested);
+  };
+
+  const restDialog = canEdit && (
+    <RestDialog
+      open={showRest}
+      character={char}
+      onClose={() => setShowRest(false)}
+      onApply={handleRest}
+    />
+  );
+
   const handleLevelUpComplete = async (updated: Character) => {
+    // Keep the ref in step so a live update fired before re-render can't save stale stats.
+    charRef.current = updated;
     setChar(updated);
     setShowLevelUpWizard(false);
     await persist(updated);
@@ -345,14 +372,12 @@ export function CharacterSheet({
     await persist(char);
   };
 
-  const availableDomainCardsForDm = cls
-    ? domainCardsCatalog.filter(
-        (c) => cls.domains.includes(c.domain) && c.level <= char.level && !char.domainCards.some((dc) => dc.id === c.id),
-      )
-    : [];
+  const availableDomainCardsForDm = getDomainCardOptions(char, char.level);
 
   if (isSession) {
     return (
+      <>
+      {restDialog}
       <CharacterSheetSession
         char={char}
         party={partyRoster}
@@ -393,12 +418,15 @@ export function CharacterSheet({
         onWeaponDamage={onWeaponDamage}
         sessionConditions={sessionConditions}
         onToggleSessionCondition={onToggleSessionCondition}
+        onRest={canEdit ? () => setShowRest(true) : undefined}
       />
+      </>
     );
   }
 
   return (
     <div className="paper-sheet space-y-6 p-5 sm:p-8">
+      {restDialog}
       {char.pendingLevelUp && (
         <div className="border border-oxblood/40 bg-oxblood/8 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -477,6 +505,11 @@ export function CharacterSheet({
               {isDm && canInitiateLevelUp(char) && (
                 <Button size="sm" onClick={handleDmLevelUp} disabled={saving}>
                   Level Up
+                </Button>
+              )}
+              {canEdit && (
+                <Button size="sm" variant="secondary" onClick={() => setShowRest(true)} disabled={saving}>
+                  Rest
                 </Button>
               )}
               {cls && <Tag label={cls.name}/>}
@@ -794,14 +827,14 @@ export function CharacterSheet({
         />
         {isDm && availableDomainCardsForDm.length > 0 && (
           <div className="mt-3 border-t border-ink/15 pt-3">
-            <p className="mb-2 font-sans text-xs font-semibold tracking-wide text-ink-muted">Add domain card (DM)</p>
-            <div className="flex flex-wrap gap-2">
-              {availableDomainCardsForDm.map((c) => (
-                <Button key={c.id} size="sm" variant="secondary" onClick={() => addDomainCard(c.id)}>
-                  + {c.name}
-                </Button>
-              ))}
-            </div>
+            <p className="mb-2 font-sans text-xs font-semibold tracking-wide text-ink-muted">
+              Add domain card (DM) — tap a card to add it
+            </p>
+            <DomainCardPicker
+              cards={availableDomainCardsForDm}
+              selectedIds={[]}
+              onToggle={addDomainCard}
+            />
           </div>
         )}
       </SheetSection>

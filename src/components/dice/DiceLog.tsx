@@ -26,12 +26,25 @@ export function DiceLog({ rolls, isDm = false }: DiceLogProps) {
             {roll.secret && (
               <span className="text-purple-400/70 ml-2 text-xs">(secret)</span>
             )}
+            {roll.advantage && (
+              <span
+                className={`ml-2 text-xs ${roll.advantage === 'advantage' ? 'text-emerald-400' : 'text-red-400'}`}
+              >
+                {roll.advantage === 'advantage' ? 'Adv' : 'Dis'}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {isDualityRoll(roll) ? (
               <span className="text-slate-400">
                 <span className="text-slate-200">{roll.white}</span>/
                 <span className="text-slate-400">{roll.black}</span>
+                {roll.advantageDie != null && (
+                  <span className="ml-1 text-slate-400">
+                    {roll.advantage === 'advantage' ? '+' : '−'}
+                    {roll.advantageDie}
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-slate-400">
@@ -39,6 +52,9 @@ export function DiceLog({ rolls, isDm = false }: DiceLogProps) {
                   {formatDiceNotation(roll.count ?? 1, roll.sides ?? 20)}
                 </span>{' '}
                 <span className="text-slate-300">{roll.results?.join(', ')}</span>
+                {roll.droppedResult != null && (
+                  <span className="ml-1 text-slate-500 line-through">{roll.droppedResult}</span>
+                )}
               </span>
             )}
             <span className="font-bold text-amber-400">{roll.total}</span>
